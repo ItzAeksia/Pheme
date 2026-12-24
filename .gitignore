@@ -1,0 +1,13 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+# The speech engine is downloaded by Gradle, so it stays out of the repo
+/app/libs/
+# Signing keys never belong in here
+*.jks
+*.keystore
+*.p12
+report/

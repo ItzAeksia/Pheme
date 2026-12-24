@@ -1,0 +1,82 @@
+# Tests and builds the model test app. It only ever runs when started by hand from the Actions tab,
+# with the model-test branch picked. The app is attached to the run, never published as a release.
+name: Model test app
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: model-test
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FINGERPRINT: 31:F8:A2:B7:36:B4:22:BC:BC:42:9D:D7:E8:53:5B:7F:19:11:54:26:0A:96:CA:EA:70:B3:1E:8D:85:37:A2:B0
+    steps:
+      - name: Check the signing key is set and is the right one
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then echo "::error::The $name secret is missing. Add it under Settings > Secrets and variables > Actions."; exit 1; fi
+          done
+          # Phones can add spaces or line breaks when pasting; base64 doesn't use them.
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/pheme.p12"
+          keytool -list -v -keystore "$RUNNER_TEMP/pheme.p12" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" > "$RUNNER_TEMP/key.txt"
+          grep -q "$FINGERPRINT" "$RUNNER_TEMP/key.txt" || { echo "::error::This isn't Pheme's signing key."; exit 1; }
+
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Run the tests and take the screenshots
+        run: |
+          mkdir -p report
+          set -o pipefail
+          ./gradlew --no-daemon testDebugUnitTest 2>&1 | tee report/tests.log
+
+      # A branch of its own, replaced each time, so results and screenshots can be read with plain git.
+      - name: Save the results to the build-report branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p report/results
+          cp app/build/screens/*.png report/ 2>/dev/null || true
+          find app/build -name 'TEST-*.xml' -exec cp {} report/results/ \; 2>/dev/null || true
+          cd report
+          git init -q -b build-report
+          git add .
+          git -c user.name=ItzAeksia -c user.email=ItzAeksia@users.noreply.github.com commit -qm "Results for ${GITHUB_SHA}" || exit 0
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" build-report
+
+      - name: Build the app
+        env:
+          PHEME_KEYSTORE: ${{ runner.temp }}/pheme.p12
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          ./gradlew --no-daemon assembleRelease
+          mv app/build/outputs/apk/release/app-release.apk Pheme-model-test.apk
+          "$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner" verify --print-certs Pheme-model-test.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pheme-model-test
+          path: Pheme-model-test.apk
+          retention-days: 30
