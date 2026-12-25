@@ -70,6 +70,19 @@ class LogicTest {
     }
 
     @Test
+    fun `turns up a quiet voice, even with one loud knock, and leaves a normal one alone`() {
+        fun boost(voice: Float): Float {
+            val file = File(folder.root, "b.wav")
+            WavWriter(file).use { it.write(FloatArray(RATE * 5) { i -> if (i == 40000) 1f else voice * sin(i / 5f) }) }
+            return boostFor(file)
+        }
+        assertEquals(25f, boost(0.02f), 1f)
+        assertEquals(1f, boost(0.6f))
+        assertEquals(30f, boost(0f))
+        assertEquals(1f, floatArrayOf(0.5f).turnedUp(30f)[0])
+    }
+
+    @Test
     fun `cuts long speech at its quietest point without losing any`() {
         val sound = FloatArray(60 * RATE) { if (it in 20 * RATE until 21 * RATE) 0.01f else 0.5f }
         val pieces = splitLong(sound)

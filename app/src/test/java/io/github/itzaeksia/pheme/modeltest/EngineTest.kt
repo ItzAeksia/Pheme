@@ -51,4 +51,20 @@ class EngineTest {
         assertTrue(tried > 0)
         assertEquals(problems.joinToString("\n"), 0, problems.size)
     }
+
+    @Test
+    fun `keeps the first word when someone speaks quietly and straight away`() {
+        val models = System.getenv("PHEME_MODELS")?.let(::File)
+        assumeTrue(models != null && System.getenv("PHEME_NATIVE") != null)
+        val model = modelById("parakeet-v3")
+        val sound = WavReader.part(File(models, "sherpa-onnx-whisper-tiny.en/test_wavs/0.wav"), RATE * 2 / 5, RATE * 6)
+        for (loudness in listOf(1f, 0.05f, 0.01f)) {
+            val clip = File(folder.root, "clip.wav")
+            WavWriter(clip).use { wav -> wav.write(FloatArray(sound.size) { sound[it] * loudness }); wav.write(FloatArray(RATE)) }
+            val text = transcribe(model, File(models, model.archive), File(models, "silero_vad.onnx"), clip, "en") { _, _ -> }
+                .phrases.joinToString(" ") { it.text }
+            println("Loudness $loudness: $text")
+            assertTrue(text, "nightfall" in text.lowercase() && "squalid" in text.lowercase())
+        }
+    }
 }

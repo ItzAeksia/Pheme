@@ -60,6 +60,15 @@ class WavReader(file: File) : Closeable {
     override fun close() = input.close()
 
     companion object {
+        /** The samples from [from] up to [to], straight from the file. */
+        fun part(file: File, from: Int, to: Int): FloatArray = RandomAccessFile(file, "r").use { input ->
+            val raw = ByteArray((to - from) * 2)
+            input.seek(HEADER + from * 2L)
+            input.readFully(raw)
+            val shorts = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+            FloatArray(to - from) { shorts[it] / 32768f }
+        }
+
         fun secondsOf(file: File) = ((file.length() - HEADER).coerceAtLeast(0) / 2f) / RATE
     }
 }
@@ -118,6 +127,23 @@ class Resampler(from: Int) {
 
     private fun gcd(a: Int, b: Int): Int = if (b == 0) a else gcd(b, a % b)
 }
+
+/**
+ * How much to turn a clip up so quiet speech is heard. It goes by the louder tenths of a second, not the
+ * single loudest, so a tap or a knock doesn't hide a quiet voice. Never turns anything down.
+ */
+fun boostFor(clip: File): Float {
+    val peaks = mutableListOf<Float>()
+    WavReader(clip).use { wav ->
+        while (true) peaks += (wav.read(RATE / 10) ?: break).maxOf { abs(it) }
+    }
+    if (peaks.isEmpty()) return 1f
+    val loud = peaks.sorted()[(peaks.size - 1) * 9 / 10]
+    return (0.5f / maxOf(loud, 0.0001f)).coerceIn(1f, 30f)
+}
+
+fun FloatArray.turnedUp(boost: Float) =
+    if (boost == 1f) this else FloatArray(size) { (this[it] * boost).coerceIn(-1f, 1f) }
 
 /**
  * Cuts speech that runs too long for a model at its quietest point. Steady background noise can hide

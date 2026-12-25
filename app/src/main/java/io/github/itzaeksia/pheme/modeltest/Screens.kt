@@ -369,8 +369,8 @@ fun BusyScreen(busy: Busy) = Page {
         is Busy.Recording -> {
             var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
             LaunchedEffect(busy) { while (true) { now = System.currentTimeMillis(); delay(500) } }
-            Heading("Recording")
-            Text(clock((now - busy.since) / 1000f), style = MaterialTheme.typography.displayMedium)
+            Heading(if (busy.since == null) "Wait" else "Speak now")
+            Text(clock((now - (busy.since ?: now)).coerceAtLeast(0) / 1000f), style = MaterialTheme.typography.displayMedium)
             Small("It keeps going with the screen off, and is saved as you speak.")
             Button({ Lab.send(TestService.STOP_RECORDING) }) { Text("Stop") }
         }

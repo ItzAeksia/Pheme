@@ -29,13 +29,15 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** What is happening now, for the screen. */
 sealed interface Busy {
     data class Testing(val modelName: String, val number: Int, val of: Int, val cooling: String?, val done: Float, val latest: String) : Busy
     data class Live(val ready: Boolean, val text: String, val lagSeconds: Float) : Busy
-    data class Recording(val since: Long) : Busy
+    /** [since] is null until the microphone is really on. */
+    data class Recording(val since: Long?) : Busy
 }
 
 /** Keeps recording and testing going with the screen off, and works through the models one at a time. */
@@ -99,8 +101,10 @@ class TestService : Service() {
     private fun startRecording() {
         val id = Lab.newClipId()
         clipId = id
-        mic = Mic(store.sound(id)).also { it.start() }
-        busy.value = Busy.Recording(System.currentTimeMillis())
+        busy.value = Busy.Recording(null)
+        mic = Mic(store.sound(id)) {
+            busy.update { if (it == Busy.Recording(null)) Busy.Recording(System.currentTimeMillis()) else it }
+        }.also { it.start() }
     }
 
     private fun stopRecording() {

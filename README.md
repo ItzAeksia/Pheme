@@ -8,6 +8,7 @@ Pheme will be a private voice notebook that turns speech into searchable text wi
 
 - Downloads speech models, or loads one from a file, and deletes them again
 - Records clips, or opens sound and video files
+- Turns up quiet voices, and keeps a little sound before each phrase so soft first words aren't lost
 - Runs any number of models on the same clip, cooling down in between, and shows for each one:
   - the text, and the share of words it got wrong once you type in what was really said
   - speed, memory used and battery temperature

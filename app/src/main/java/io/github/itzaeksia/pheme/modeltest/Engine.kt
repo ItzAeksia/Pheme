@@ -19,6 +19,9 @@ import java.io.File
 /** The same for every model, so the comparison is fair. */
 const val THREADS = 4
 
+/** Sound kept from before each phrase: 0.4 seconds. */
+private const val LEAD_IN = RATE * 2 / 5
+
 class Transcription(val phrases: List<Phrase>, val loadMs: Long, val workMs: Long)
 
 /** Turns a whole clip into text. Models that work after recording get it in pieces, split at the pauses. */
@@ -47,13 +50,20 @@ fun transcribe(
     val vad = Vad(null, VadModelConfig(SileroVadModelConfig(model = vadFile.path, maxSpeechDuration = 20f)))
     val loaded = now()
     val phrases = mutableListOf<Phrase>()
+    val boost = boostFor(clip)
+    var lastEnd = 0
 
     fun drain() {
         while (!vad.empty()) {
             val segment = vad.front()
             vad.pop()
-            for ((from, samples) in splitLong(segment.samples)) {
-                val start = (segment.start + from).toFloat() / RATE
+            // The detector can notice speech late and lose a soft first word, so go back a little.
+            val found = segment.start.toInt()
+            val begin = maxOf(lastEnd, found - LEAD_IN)
+            val lead = WavReader.part(clip, begin, found).turnedUp(boost)
+            lastEnd = found + segment.samples.size
+            for ((from, samples) in splitLong(lead + segment.samples)) {
+                val start = (begin + from).toFloat() / RATE
                 val stream = recognizer.createStream()
                 stream.acceptWaveform(samples, RATE)
                 recognizer.decode(stream)
@@ -74,7 +84,7 @@ fun transcribe(
         var done = 0L
         while (true) {
             val chunk = wav.read(512 * 10) ?: break
-            vad.acceptWaveform(chunk)
+            vad.acceptWaveform(chunk.turnedUp(boost))
             drain()
             done += chunk.size
             onProgress(done.toFloat() / RATE / wav.seconds, phrases.lastOrNull()?.text.orEmpty())
