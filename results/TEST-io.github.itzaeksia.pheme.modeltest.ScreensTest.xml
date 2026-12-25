@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.github.itzaeksia.pheme.modeltest.ScreensTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-25T00:37:53.340Z" hostname="runnervmee2he" time="9.068">
+  <properties/>
+  <testcase name="lists clips and models" classname="io.github.itzaeksia.pheme.modeltest.ScreensTest" time="7.047"/>
+  <testcase name="picks models that can do the language, and tests them" classname="io.github.itzaeksia.pheme.modeltest.ScreensTest" time="0.84"/>
+  <testcase name="shows results with the fewest mistakes first" classname="io.github.itzaeksia.pheme.modeltest.ScreensTest" time="1.181"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[[Robolectric] WARN: Android SDK 36 requires Java 21 (have Java 17). Tests won't be run on SDK 36 unless explicitly requested.
+]]></system-err>
+</testsuite>
